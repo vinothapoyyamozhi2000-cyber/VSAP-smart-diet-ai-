@@ -65,4 +65,19 @@ hi:{eyebrow:"आपकी रोज़मर्रा की ज़िंदग�
 };
 document.getElementById('language').addEventListener('change',e=>{const lang=e.target.value;document.documentElement.lang=lang;document.querySelectorAll('[data-i]').forEach(el=>{const k=el.dataset.i;if(copy[lang][k])el.innerHTML=copy[lang][k]})});
 document.getElementById('intake').addEventListener('submit',e=>{e.preventDefault();const age=+document.getElementById('age').value,goal=document.getElementById('goal').value,food=document.getElementById('food').value;let msg=age<20||age>55?'This starter is designed for adults aged 20–55. Please seek age-appropriate advice. ':'Your starting point: ';const goals={balanced:'Build balanced meals with vegetables, a protein source and a high-fibre carbohydrate.',weight:'Focus on regular balanced meals, portions you can sustain and daily movement. Avoid crash diets.',pcos:'Prioritise regular balanced meals, fibre-rich foods and adequate protein. Nutrition cannot replace fertility care.',diabetes:'Pair carbohydrate foods with protein and fibre; individual targets should come from your care team.',active:'Include enough food, protein and fluids to support training and recovery.'};msg+=goals[goal]+' Food preference: '+food+'. This is general education, not a personalised clinical diet prescription.';const box=document.getElementById('result');box.textContent=msg;box.style.display='block'});
-</script></body></html>
+</script>
+    <iframe
+      id="JotFormIFrame-263468650684065"
+      title="Adult Nutrition Pilot Intake & Screening"
+      onload="window.parent.scrollTo(0,0)"
+      allowtransparency="true"
+      allow="geolocation; microphone; camera; fullscreen; payment"
+      src="https://form.jotform.com/263468650684065"
+      frameborder="0"
+      style="min-width:100%;max-width:100%;height:539px;border:none;"
+      scrolling="no"
+    >
+    </iframe>
+    <script src='https://cdn.jotfor.ms/s/umd/latest/for-form-embed-handler.js'></script>
+    <script>window.jotformEmbedHandler("iframe[id='JotFormIFrame-263468650684065']", "https://form.jotform.com/")</script>
+    </body></html>
