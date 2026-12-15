@@ -404,7 +404,8 @@ form.addEventListener("submit", async function(e){
   }catch(error){
     console.error("Submission error:", error);
     statusBox.textContent =
-      "We could not submit your details. Please check your internet connection and try again. If the problem continues, contact us.";
+      "Error: " + (error.message || "Unknown error") +
+      (error.code ? " | Code: " + error.code : "");
   }finally{
     submitButton.disabled = false;
     submitButton.textContent =
