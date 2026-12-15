@@ -23,6 +23,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7f4;padding:10px;
 </style>
 </head>
 <body>
+
 <div class="container">
 <h2>V Smart Diet AI</h2>
 <p>Admin Dashboard</p>
@@ -73,6 +74,7 @@ function showDashboard(user){
 
 document.getElementById("loginBtn").onclick = async function(){
   loginMessage.textContent = "Signing in...";
+
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
 
@@ -94,14 +96,14 @@ document.getElementById("loginBtn").onclick = async function(){
   showDashboard(data.user);
 };
 
-function addText(parent, tag, text){
+function addText(parent,tag,text){
   const el = document.createElement(tag);
   el.textContent = text;
   parent.appendChild(el);
   return el;
 }
 
-function showChart(parent, customer){
+function showChart(parent,customer){
   if(!customer.diet_chart) return;
 
   const chart = customer.diet_chart;
@@ -116,7 +118,7 @@ function showChart(parent, customer){
     warning.className = "warning";
     warning.textContent =
       "Clinician review required. " +
-      (chart.review_reason || "Please obtain qualified clinical review before approval or sharing.");
+      (chart.review_reason || "Please obtain qualified clinical review before sharing.");
     box.appendChild(warning);
   }
 
@@ -148,7 +150,7 @@ function showChart(parent, customer){
     approved.textContent = "Chart marked as approved.";
     box.appendChild(approved);
   }else if(chart.review_required){
-    addText(box,"p","Approval is unavailable until a qualified clinician has reviewed this chart and the review workflow is updated.");
+    addText(box,"p","Approval is unavailable until qualified clinical review is completed.");
   }else{
     const approveBtn = document.createElement("button");
     approveBtn.textContent = "Approve chart";
@@ -157,6 +159,7 @@ function showChart(parent, customer){
   }
 
   addText(box,"h4","Full chart data");
+
   const raw = document.createElement("pre");
   raw.textContent = JSON.stringify(chart,null,2);
   box.appendChild(raw);
@@ -164,14 +167,14 @@ function showChart(parent, customer){
   parent.appendChild(box);
 }
 
-async function generateChart(customerId, button){
+async function generateChart(customerId,button){
   button.disabled = true;
   button.textContent = "Generating AI chart...";
   statusBox.textContent = "Generating draft. Please wait...";
 
   try{
     const {data,error} = await supabaseClient.functions.invoke(
-      "generate-diet-chart",
+      "generate-diet-chart-",
       {body:{customer_id:customerId}}
     );
 
@@ -185,6 +188,7 @@ async function generateChart(customerId, button){
 
     statusBox.textContent = "AI draft generated. Refreshing customer list...";
     await loadCustomers();
+
   }catch(error){
     statusBox.textContent = "Error: " + (error.message || String(error));
     button.disabled = false;
@@ -192,7 +196,7 @@ async function generateChart(customerId, button){
   }
 }
 
-async function approveChart(customerId, button){
+async function approveChart(customerId,button){
   const confirmed = window.confirm(
     "Have you checked this chart and confirmed that it does not require clinician review? Approve it?"
   );
@@ -257,15 +261,18 @@ async function loadCustomers(){
       "\nReview status: " + (customer.review_status || "pending") +
       "\nChart status: " + (customer.chart_status || "not generated") +
       "\nSubmitted: " + (customer.created_at || "-");
+
     details.style.whiteSpace = "pre-line";
     card.appendChild(details);
 
     addText(card,"strong","Health details");
+
     const health = document.createElement("pre");
     health.textContent = JSON.stringify(customer.health_details || {},null,2);
     card.appendChild(health);
 
     addText(card,"strong","Diet preferences");
+
     const diet = document.createElement("pre");
     diet.textContent = JSON.stringify(customer.diet_preferences || {},null,2);
     card.appendChild(diet);
@@ -274,6 +281,7 @@ async function loadCustomers(){
     generateBtn.textContent = customer.diet_chart
       ? "Regenerate AI Diet Chart"
       : "Generate AI Diet Chart";
+
     generateBtn.onclick = ()=>generateChart(customer.id,generateBtn);
     card.appendChild(generateBtn);
 
