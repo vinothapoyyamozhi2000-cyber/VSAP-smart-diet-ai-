@@ -12,10 +12,14 @@ body{font-family:Arial,sans-serif;background:#f1f5ef;color:#183b32;margin:0;padd
 .card{background:white;padding:22px;border-radius:14px;margin:15px 0;box-shadow:0 2px 10px #0001}
 input,button{padding:12px;width:100%;box-sizing:border-box;margin:8px 0;border-radius:8px;border:1px solid #ccc}
 button{background:#183b32;color:white;border:0;font-weight:bold;cursor:pointer}
-.customer{border:1px solid #ddd;padding:15px;border-radius:10px;margin:12px 0;overflow-wrap:anywhere}
+button:disabled{opacity:.5;cursor:not-allowed}
+.customer{border:1px solid #ddd;padding:15px;border-radius:10px;margin:12px 0;overflow-wrap:anywhere;background:white}
 .small{color:#66756c;font-size:13px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7f4;padding:10px;border-radius:8px}
 .hidden{display:none}
+.chart{background:#f5f7f4;padding:14px;border-radius:10px;margin-top:12px}
+.warning{background:#fff3d8;padding:12px;border-radius:8px;color:#704d00}
+.success{background:#e4f4e7;padding:12px;border-radius:8px;color:#20552c}
 </style>
 </head>
 <body>
@@ -44,8 +48,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7f4;padding:10px;
 
 <script>
 const supabaseClient = window.supabase.createClient(
-"https://bduplinnmatnzvjdrcoq.supabase.co",
-"sb_publishable_SzDU7fnYR3n2azy5U6rr8g_gREckPX4"
+  "https://bduplinnmatnzvjdrcoq.supabase.co",
+  "sb_publishable_SzDU7fnYR3n2azy5U6rr8g_gREckPX4"
 );
 
 const adminUID = "e8630eb9-e348-4ad6-b194-af98756fe128";
@@ -57,107 +61,238 @@ const statusBox = document.getElementById("status");
 const customerList = document.getElementById("customerList");
 
 function showDashboard(user){
-if(user && user.id === adminUID){
-loginBox.classList.add("hidden");
-dashboard.classList.remove("hidden");
-loadCustomers();
-}else{
-loginBox.classList.remove("hidden");
-dashboard.classList.add("hidden");
-}
+  if(user && user.id === adminUID){
+    loginBox.classList.add("hidden");
+    dashboard.classList.remove("hidden");
+    loadCustomers();
+  }else{
+    loginBox.classList.remove("hidden");
+    dashboard.classList.add("hidden");
+  }
 }
 
 document.getElementById("loginBtn").onclick = async function(){
-loginMessage.textContent = "Signing in...";
-const email = document.getElementById("email").value.trim();
-const password = document.getElementById("password").value;
+  loginMessage.textContent = "Signing in...";
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
 
-const {data,error} = await supabaseClient.auth.signInWithPassword({
-email,password
-});
+  const {data,error} = await supabaseClient.auth.signInWithPassword({
+    email,password
+  });
 
-if(error){
-loginMessage.textContent = error.message;
-return;
-}
+  if(error){
+    loginMessage.textContent = error.message;
+    return;
+  }
 
-if(data.user.id !== adminUID){
-await supabaseClient.auth.signOut();
-loginMessage.textContent = "This account is not authorised as admin.";
-return;
-}
+  if(data.user.id !== adminUID){
+    await supabaseClient.auth.signOut();
+    loginMessage.textContent = "This account is not authorised as admin.";
+    return;
+  }
 
-showDashboard(data.user);
+  showDashboard(data.user);
 };
 
+function addText(parent, tag, text){
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+
+function showChart(parent, customer){
+  if(!customer.diet_chart) return;
+
+  const chart = customer.diet_chart;
+  const box = document.createElement("div");
+  box.className = "chart";
+
+  addText(box,"h3",chart.title || "AI Nutrition Chart Draft");
+  addText(box,"p","Language: " + (chart.language || "-"));
+
+  if(chart.review_required){
+    const warning = document.createElement("div");
+    warning.className = "warning";
+    warning.textContent =
+      "Clinician review required. " +
+      (chart.review_reason || "Please obtain qualified clinical review before approval or sharing.");
+    box.appendChild(warning);
+  }
+
+  addText(box,"h4","Suggested meals");
+
+  if(Array.isArray(chart.meals)){
+    chart.meals.forEach(meal=>{
+      addText(box,"strong",meal.meal || "Meal");
+      addText(box,"p",meal.suggestion || "");
+    });
+  }
+
+  addText(box,"h4","Hydration");
+  addText(box,"p",chart.hydration || "Not provided");
+
+  if(Array.isArray(chart.notes) && chart.notes.length){
+    addText(box,"h4","Important notes");
+    chart.notes.forEach(note=>addText(box,"p","• " + note));
+  }
+
+  if(Array.isArray(chart.questions) && chart.questions.length){
+    addText(box,"h4","Questions to clarify");
+    chart.questions.forEach(question=>addText(box,"p","• " + question));
+  }
+
+  if(customer.chart_status === "approved"){
+    const approved = document.createElement("div");
+    approved.className = "success";
+    approved.textContent = "Chart marked as approved.";
+    box.appendChild(approved);
+  }else if(chart.review_required){
+    addText(box,"p","Approval is unavailable until a qualified clinician has reviewed this chart and the review workflow is updated.");
+  }else{
+    const approveBtn = document.createElement("button");
+    approveBtn.textContent = "Approve chart";
+    approveBtn.onclick = ()=>approveChart(customer.id,approveBtn);
+    box.appendChild(approveBtn);
+  }
+
+  addText(box,"h4","Full chart data");
+  const raw = document.createElement("pre");
+  raw.textContent = JSON.stringify(chart,null,2);
+  box.appendChild(raw);
+
+  parent.appendChild(box);
+}
+
+async function generateChart(customerId, button){
+  button.disabled = true;
+  button.textContent = "Generating AI chart...";
+  statusBox.textContent = "Generating draft. Please wait...";
+
+  try{
+    const {data,error} = await supabaseClient.functions.invoke(
+      "generate-diet-chart",
+      {body:{customer_id:customerId}}
+    );
+
+    if(error){
+      throw new Error(error.message || "Could not call the AI function.");
+    }
+
+    if(!data || !data.success){
+      throw new Error(data?.error || "Chart generation failed.");
+    }
+
+    statusBox.textContent = "AI draft generated. Refreshing customer list...";
+    await loadCustomers();
+  }catch(error){
+    statusBox.textContent = "Error: " + (error.message || String(error));
+    button.disabled = false;
+    button.textContent = "Generate AI Diet Chart";
+  }
+}
+
+async function approveChart(customerId, button){
+  const confirmed = window.confirm(
+    "Have you checked this chart and confirmed that it does not require clinician review? Approve it?"
+  );
+
+  if(!confirmed) return;
+
+  button.disabled = true;
+  button.textContent = "Saving approval...";
+
+  const {error} = await supabaseClient
+    .from("diet_intakes")
+    .update({
+      chart_status:"approved",
+      review_status:"approved",
+      reviewed_at:new Date().toISOString()
+    })
+    .eq("id",customerId);
+
+  if(error){
+    statusBox.textContent = "Approval error: " + error.message;
+    button.disabled = false;
+    button.textContent = "Approve chart";
+    return;
+  }
+
+  statusBox.textContent = "Chart approval saved.";
+  await loadCustomers();
+}
+
 async function loadCustomers(){
-statusBox.textContent = "Loading submissions...";
-customerList.innerHTML = "";
+  statusBox.textContent = "Loading submissions...";
+  customerList.innerHTML = "";
 
-const {data,error} = await supabaseClient
-.from("diet_intakes")
-.select("*")
-.order("created_at",{ascending:false});
+  const {data,error} = await supabaseClient
+    .from("diet_intakes")
+    .select("*")
+    .order("created_at",{ascending:false});
 
-if(error){
-statusBox.textContent = "Error: " + error.message;
-return;
-}
+  if(error){
+    statusBox.textContent = "Error: " + error.message;
+    return;
+  }
 
-statusBox.textContent = data.length + " customer submission(s) found.";
+  statusBox.textContent = data.length + " customer submission(s) found.";
 
-if(data.length === 0){
-customerList.textContent = "No submissions yet.";
-return;
-}
+  if(data.length === 0){
+    customerList.textContent = "No submissions yet.";
+    return;
+  }
 
-data.forEach(customer=>{
-const card = document.createElement("div");
-card.className = "customer";
+  data.forEach(customer=>{
+    const card = document.createElement("div");
+    card.className = "customer";
 
-const heading = document.createElement("h3");
-heading.textContent = customer.customer_name || "Customer";
-card.appendChild(heading);
+    addText(card,"h3",customer.customer_name || "Customer");
 
-const details = document.createElement("p");
-details.textContent =
-"Email: " + (customer.email || "-") +
-"\nPhone: " + (customer.phone || "-") +
-"\nLanguage: " + (customer.preferred_language || "-") +
-"\nStatus: " + (customer.review_status || "pending") +
-"\nSubmitted: " + (customer.created_at || "-");
-details.style.whiteSpace = "pre-line";
-card.appendChild(details);
+    const details = document.createElement("p");
+    details.textContent =
+      "Email: " + (customer.email || "-") +
+      "\nPhone: " + (customer.phone || "-") +
+      "\nLanguage: " + (customer.preferred_language || "-") +
+      "\nReview status: " + (customer.review_status || "pending") +
+      "\nChart status: " + (customer.chart_status || "not generated") +
+      "\nSubmitted: " + (customer.created_at || "-");
+    details.style.whiteSpace = "pre-line";
+    card.appendChild(details);
 
-const healthTitle = document.createElement("strong");
-healthTitle.textContent = "Health details";
-card.appendChild(healthTitle);
+    addText(card,"strong","Health details");
+    const health = document.createElement("pre");
+    health.textContent = JSON.stringify(customer.health_details || {},null,2);
+    card.appendChild(health);
 
-const health = document.createElement("pre");
-health.textContent = JSON.stringify(customer.health_details || {},null,2);
-card.appendChild(health);
+    addText(card,"strong","Diet preferences");
+    const diet = document.createElement("pre");
+    diet.textContent = JSON.stringify(customer.diet_preferences || {},null,2);
+    card.appendChild(diet);
 
-const dietTitle = document.createElement("strong");
-dietTitle.textContent = "Diet preferences";
-card.appendChild(dietTitle);
+    const generateBtn = document.createElement("button");
+    generateBtn.textContent = customer.diet_chart
+      ? "Regenerate AI Diet Chart"
+      : "Generate AI Diet Chart";
+    generateBtn.onclick = ()=>generateChart(customer.id,generateBtn);
+    card.appendChild(generateBtn);
 
-const diet = document.createElement("pre");
-diet.textContent = JSON.stringify(customer.diet_preferences || {},null,2);
-card.appendChild(diet);
-
-customerList.appendChild(card);
-});
+    showChart(card,customer);
+    customerList.appendChild(card);
+  });
 }
 
 document.getElementById("refreshBtn").onclick = loadCustomers;
 
 document.getElementById("logoutBtn").onclick = async function(){
-await supabaseClient.auth.signOut();
-showDashboard(null);
+  await supabaseClient.auth.signOut();
+  showDashboard(null);
 };
 
 supabaseClient.auth.onAuthStateChange((event,session)=>{
-showDashboard(session ? session.user : null);
+  if(event === "SIGNED_IN" || event === "INITIAL_SESSION"){
+    showDashboard(session ? session.user : null);
+  }
 });
 </script>
 </body>
