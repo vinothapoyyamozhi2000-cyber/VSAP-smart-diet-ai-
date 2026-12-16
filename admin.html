@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>V Smart Diet AI - Admin Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
 
 <style>
 :root {
@@ -378,7 +379,13 @@ function showChart(parent, customer) {
     });
     box.appendChild(approveButton);
   }
+const pdfButton = makeElement("button", "Download Diet Chart PDF", "secondary");
 
+pdfButton.addEventListener("click", () => {
+  downloadDietPDF(customer, chart);
+});
+
+box.appendChild(pdfButton);
   const rawDetails = makeElement("details");
   rawDetails.appendChild(makeElement("summary", "View full chart data (technical)"));
 
@@ -388,7 +395,125 @@ function showChart(parent, customer) {
 
   parent.appendChild(box);
 }
+function downloadDietPDF(customer, chart) {
+  try {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF();
 
+    let y = 20;
+    const margin = 15;
+    const pageHeight = 280;
+
+    function addText(value, size = 10, bold = false) {
+      pdf.setFont("helvetica", bold ? "bold" : "normal");
+      pdf.setFontSize(size);
+
+      const lines = pdf.splitTextToSize(
+        String(value ?? ""),
+        180
+      );
+
+      if (y + lines.length * 6 > pageHeight) {
+        pdf.addPage();
+        y = 20;
+      }
+
+      pdf.text(lines, margin, y);
+      y += lines.length * 6 + 3;
+    }
+
+    addText("V SMART DIET AI", 18, true);
+    addText("NUTRITION CHART - DRAFT", 14, true);
+    addText("NOT FOR CUSTOMER USE UNTIL REVIEWED", 10, true);
+    addText("Customer: " + (customer.customer_name || "Customer"), 11, true);
+    addText("Chart: " + (chart.title || "Nutrition Plan"));
+    addText("Language: " + (chart.language || "English"));
+    y += 4;
+
+    (chart.meals || []).forEach((meal) => {
+      addText(meal.meal || "Meal", 14, true);
+
+      if (meal.suggestion) {
+        addText("Suggestion: " + meal.suggestion);
+      }
+
+      (meal.options || []).forEach((recipe, index) => {
+        addText("Recipe " + (index + 1) + ": " +
+          (recipe.food_name || recipe.name || recipe.title || "Recipe"), 12, true);
+
+        if (recipe.country_or_cuisine || recipe.cuisine) {
+          addText("Cuisine: " +
+            (recipe.country_or_cuisine || recipe.cuisine));
+        }
+
+        if (recipe.servings) addText("Servings: " + recipe.servings);
+        if (recipe.preparation_time) addText("Preparation: " + recipe.preparation_time);
+        if (recipe.cooking_time) addText("Cooking: " + recipe.cooking_time);
+
+        addText("Ingredients:", 10, true);
+        (recipe.ingredients || []).forEach((item) => {
+          addText("- " + (
+            typeof item === "string"
+              ? item
+              : (item.name || "Ingredient") + " — " + (item.quantity || "")
+          ));
+        });
+
+        addText("Instructions:", 10, true);
+        (recipe.instructions || []).forEach((step, i) => {
+          addText((i + 1) + ". " + step);
+        });
+
+        const nutrition = recipe.nutrition_per_serving ||
+          recipe.nutrition || recipe.approximate_nutrition;
+
+        if (nutrition && typeof nutrition === "object") {
+          addText("Estimated nutrition per serving:", 10, true);
+          Object.entries(nutrition).forEach(([key, value]) => {
+            addText(key.replaceAll("_", " ") + ": " + value);
+          });
+        }
+
+        ["substitutions", "allergy_warnings"].forEach((field) => {
+          if (recipe[field]?.length) {
+            addText(field.replace("_", " ").toUpperCase(), 10, true);
+            recipe[field].forEach((item) => addText("- " + item));
+          }
+        });
+
+        y += 4;
+      });
+    });
+
+    if (chart.hydration) {
+      addText("HYDRATION", 12, true);
+      addText(chart.hydration);
+    }
+
+    if (chart.notes?.length) {
+      addText("NOTES", 12, true);
+      chart.notes.forEach((note) => addText("- " + note));
+    }
+
+    if (chart.questions?.length) {
+      addText("QUESTIONS TO CLARIFY", 12, true);
+      chart.questions.forEach((question) => addText("- " + question));
+    }
+
+    addText(
+      "Important: This is an AI-generated educational draft. It is not a medical prescription. A qualified professional must review it before use.",
+      9
+    );
+
+    const safeName = (customer.customer_name || "Customer")
+      .replace(/[^a-z0-9]/gi, "-");
+
+    pdf.save("V-Smart-Diet-Chart-" + safeName + ".pdf");
+
+  } catch (error) {
+    alert("PDF error: " + error.message);
+  }
+}
 async function showDashboard(user) {
   if (!user || user.id !== adminUID) {
     loginBox.classList.remove("hidden");
