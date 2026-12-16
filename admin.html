@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>V Smart Diet AI - Admin Dashboard</title>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
 
@@ -151,9 +152,13 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 15px 0; }
 "use strict";
 
 /* SUPABASE CONNECTION */
+
+const SUPABASE_URL = "https://bduplinnmatnzvjdrcoq.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_SzDU7fnYR3n2azy5U6rr8g_gREckPX4";
+
 const supabaseClient = window.supabase.createClient(
-  "https://bduplinnmatnzvjdrcoq.supabase.co",
-  "sb_publishable_SzDU7fnYR3n2azy5U6rr8g_gREckPX4"
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
 );
 
 const adminUID = "e8630eb9-e348-4ad6-b194-af98756fe128";
@@ -164,12 +169,17 @@ const loginMessage = document.getElementById("loginMessage");
 const statusBox = document.getElementById("status");
 const customerList = document.getElementById("customerList");
 
+/* GENERAL HELPERS */
+
 function makeElement(tag, text, className) {
   const element = document.createElement(tag);
+
   if (text !== undefined && text !== null) {
     element.textContent = String(text);
   }
+
   if (className) element.className = className;
+
   return element;
 }
 
@@ -180,8 +190,14 @@ function addText(parent, tag, text, className) {
 }
 
 function displayValue(value) {
-  if (value === null || value === undefined || value === "") return "-";
-  if (typeof value === "object") return JSON.stringify(value, null, 2);
+  if (value === null || value === undefined || value === "") {
+    return "-";
+  }
+
+  if (typeof value === "object") {
+    return JSON.stringify(value, null, 2);
+  }
+
   return String(value);
 }
 
@@ -190,8 +206,10 @@ function addField(parent, label, value) {
 
   const wrapper = makeElement("p");
   const strong = makeElement("strong", label + ": ");
+
   wrapper.appendChild(strong);
   wrapper.appendChild(document.createTextNode(displayValue(value)));
+
   parent.appendChild(wrapper);
 }
 
@@ -202,21 +220,36 @@ function addList(parent, heading, items) {
 
   if (Array.isArray(items)) {
     const list = makeElement("ul");
+
     items.forEach(item => {
-      const text = typeof item === "object"
-        ? displayValue(item)
-        : String(item);
+      let text;
+
+      if (typeof item === "object" && item !== null) {
+        if (item.name) {
+          text = item.name + (item.quantity ? " — " + item.quantity : "");
+        } else {
+          text = displayValue(item);
+        }
+      } else {
+        text = String(item);
+      }
+
       list.appendChild(makeElement("li", text));
     });
+
     parent.appendChild(list);
+
   } else if (typeof items === "object") {
     const list = makeElement("ul");
+
     Object.entries(items).forEach(([key, value]) => {
       list.appendChild(
         makeElement("li", key + ": " + displayValue(value))
       );
     });
+
     parent.appendChild(list);
+
   } else {
     addText(parent, "p", items);
   }
@@ -225,20 +258,24 @@ function addList(parent, heading, items) {
 function renderNutrition(parent, nutrition) {
   if (!nutrition) return;
 
-  addText(parent, "strong", "Approximate nutrition");
+  addText(parent, "strong", "Estimated nutrition per serving");
 
   if (typeof nutrition === "object") {
     const list = makeElement("ul");
+
     Object.entries(nutrition).forEach(([key, value]) => {
       list.appendChild(
-        makeElement("li", key + ": " + displayValue(value))
+        makeElement("li", key.replaceAll("_", " ") + ": " + displayValue(value))
       );
     });
+
     parent.appendChild(list);
   } else {
     addText(parent, "p", nutrition);
   }
 }
+
+/* RECIPE DISPLAY */
 
 function renderRecipe(parent, recipe, index) {
   const card = makeElement("div", undefined, "recipe");
@@ -253,17 +290,22 @@ function renderRecipe(parent, recipe, index) {
   addText(
     card,
     "h5",
-    recipe.name || recipe.title || recipe.recipe_name ||
-    recipe.suggestion || ("Recipe option " + (index + 1))
+    recipe.food_name ||
+    recipe.name ||
+    recipe.title ||
+    recipe.recipe_name ||
+    recipe.suggestion ||
+    ("Recipe option " + (index + 1))
   );
 
-  addField(card, "Cuisine", recipe.cuisine);
+  addField(card, "Cuisine", recipe.country_or_cuisine || recipe.cuisine);
   addField(card, "Servings", recipe.servings);
   addField(card, "Preparation time", recipe.preparation_time || recipe.prep_time);
   addField(card, "Cooking time", recipe.cooking_time || recipe.cook_time);
   addField(card, "Total time", recipe.total_time);
 
   addList(card, "Ingredients", recipe.ingredients);
+
   addList(
     card,
     "Preparation instructions",
@@ -272,7 +314,9 @@ function renderRecipe(parent, recipe, index) {
 
   renderNutrition(
     card,
-    recipe.nutrition || recipe.approximate_nutrition
+    recipe.nutrition_per_serving ||
+    recipe.nutrition ||
+    recipe.approximate_nutrition
   );
 
   addField(card, "Calories", recipe.calories);
@@ -280,8 +324,9 @@ function renderRecipe(parent, recipe, index) {
   addField(card, "Carbohydrates", recipe.carbs || recipe.carbohydrates);
   addField(card, "Fat", recipe.fat);
 
-  addField(card, "Substitutions", recipe.substitutions);
-  addField(card, "Allergy warnings", recipe.allergy_warnings || recipe.allergens);
+  addList(card, "Substitutions", recipe.substitutions);
+  addList(card, "Allergy warnings", recipe.allergy_warnings || recipe.allergens);
+
   addField(card, "Notes", recipe.notes);
 
   parent.appendChild(card);
@@ -307,14 +352,260 @@ function renderMeal(parent, meal, index) {
     options.forEach((recipe, recipeIndex) => {
       renderRecipe(mealBox, recipe, recipeIndex);
     });
+
   } else if (meal.recipe) {
     renderRecipe(mealBox, meal.recipe, 0);
+
   } else if (!meal.suggestion) {
     addText(mealBox, "p", "No recipe details available for this meal.");
   }
 
   parent.appendChild(mealBox);
 }
+
+/* PDF GENERATOR */
+
+function buildDietPDF(customer, chart) {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF();
+
+  let y = 20;
+  const margin = 15;
+  const pageHeight = 280;
+
+  function addPDFText(value, size = 10, bold = false) {
+    pdf.setFont("helvetica", bold ? "bold" : "normal");
+    pdf.setFontSize(size);
+
+    const lines = pdf.splitTextToSize(
+      String(value ?? ""),
+      180
+    );
+
+    if (y + lines.length * 6 > pageHeight) {
+      pdf.addPage();
+      y = 20;
+    }
+
+    pdf.text(lines, margin, y);
+    y += lines.length * 6 + 3;
+  }
+
+  addPDFText("V SMART DIET AI", 18, true);
+  addPDFText("NUTRITION CHART - DRAFT", 14, true);
+  addPDFText("NOT FOR CUSTOMER USE UNTIL REVIEWED", 10, true);
+
+  addPDFText(
+    "Customer: " + (customer.customer_name || "Customer"),
+    11,
+    true
+  );
+
+  addPDFText("Chart: " + (chart.title || "Nutrition Plan"));
+  addPDFText("Language: " + (chart.language || "English"));
+  addPDFText("Goal: " + (chart.goal || "Not specified"));
+  addPDFText("Duration: " + (chart.duration || "Not specified"));
+
+  (chart.meals || []).forEach(meal => {
+    addPDFText(meal.meal || "Meal", 14, true);
+
+    if (meal.suggestion) {
+      addPDFText("Suggestion: " + meal.suggestion);
+    }
+
+    const options = meal.options || meal.recipes || meal.recipe_options || [];
+
+    options.forEach((recipe, index) => {
+      if (typeof recipe === "string") {
+        addPDFText("Recipe " + (index + 1) + ": " + recipe, 12, true);
+        return;
+      }
+
+      addPDFText(
+        "Recipe " + (index + 1) + ": " +
+        (recipe.food_name || recipe.name || recipe.title || "Recipe"),
+        12,
+        true
+      );
+
+      if (recipe.country_or_cuisine || recipe.cuisine) {
+        addPDFText(
+          "Cuisine: " + (recipe.country_or_cuisine || recipe.cuisine)
+        );
+      }
+
+      if (recipe.servings) addPDFText("Servings: " + recipe.servings);
+      if (recipe.preparation_time) addPDFText("Preparation: " + recipe.preparation_time);
+      if (recipe.cooking_time) addPDFText("Cooking: " + recipe.cooking_time);
+
+      addPDFText("Ingredients:", 10, true);
+
+      (recipe.ingredients || []).forEach(item => {
+        if (typeof item === "string") {
+          addPDFText("- " + item);
+        } else {
+          addPDFText(
+            "- " + (item.name || "Ingredient") +
+            (item.quantity ? " — " + item.quantity : "")
+          );
+        }
+      });
+
+      addPDFText("Instructions:", 10, true);
+
+      (recipe.instructions || recipe.steps || []).forEach((step, i) => {
+        addPDFText((i + 1) + ". " + step);
+      });
+
+      const nutrition =
+        recipe.nutrition_per_serving ||
+        recipe.nutrition ||
+        recipe.approximate_nutrition;
+
+      if (nutrition && typeof nutrition === "object") {
+        addPDFText("Estimated nutrition per serving:", 10, true);
+
+        Object.entries(nutrition).forEach(([key, value]) => {
+          addPDFText(key.replaceAll("_", " ") + ": " + value);
+        });
+      }
+
+      ["substitutions", "allergy_warnings"].forEach(field => {
+        if (recipe[field]) {
+          addPDFText(field.replace("_", " ").toUpperCase(), 10, true);
+
+          const values = Array.isArray(recipe[field])
+            ? recipe[field]
+            : [recipe[field]];
+
+          values.forEach(item => addPDFText("- " + displayValue(item)));
+        }
+      });
+    });
+  });
+
+  if (chart.hydration) {
+    addPDFText("HYDRATION", 12, true);
+    addPDFText(chart.hydration);
+  }
+
+  if (chart.notes) {
+    addPDFText("NOTES", 12, true);
+
+    const notes = Array.isArray(chart.notes)
+      ? chart.notes
+      : [chart.notes];
+
+    notes.forEach(note => addPDFText("- " + displayValue(note)));
+  }
+
+  if (chart.questions) {
+    addPDFText("QUESTIONS TO CLARIFY", 12, true);
+
+    const questions = Array.isArray(chart.questions)
+      ? chart.questions
+      : [chart.questions];
+
+    questions.forEach(question => addPDFText("- " + displayValue(question)));
+  }
+
+  if (chart.safety_warnings || chart.warnings) {
+    addPDFText("SAFETY WARNINGS", 12, true);
+
+    const warnings = chart.safety_warnings || chart.warnings;
+    const values = Array.isArray(warnings) ? warnings : [warnings];
+
+    values.forEach(warning => addPDFText("- " + displayValue(warning)));
+  }
+
+  addPDFText(
+    "Important: This is an AI-generated educational draft. It is not a medical prescription. Qualified professional review is required before use.",
+    9
+  );
+
+  return pdf;
+}
+
+function downloadDietPDF(customer, chart) {
+  try {
+    const pdf = buildDietPDF(customer, chart);
+
+    const safeName = (customer.customer_name || "Customer")
+      .replace(/[^a-z0-9]/gi, "-");
+
+    pdf.save("V-Smart-Diet-Chart-" + safeName + ".pdf");
+
+  } catch (error) {
+    alert("PDF error: " + error.message);
+  }
+}
+
+/* EMAIL PDF TO VERIFIED OWNER ADDRESS FOR TESTING */
+
+async function emailDietPDFToSelf(customer, chart, button) {
+  const confirmed = confirm(
+    "Send this draft PDF to your verified Gmail test address only? It will not be sent to the customer."
+  );
+
+  if (!confirmed) return;
+
+  button.disabled = true;
+  button.textContent = "Sending PDF...";
+
+  try {
+    const { data: sessionData, error: sessionError } =
+      await supabaseClient.auth.getSession();
+
+    if (sessionError || !sessionData.session) {
+      throw new Error("Please log in again before sending.");
+    }
+
+    const pdf = buildDietPDF(customer, chart);
+    const dataUri = pdf.output("datauristring");
+    const pdfBase64 = dataUri.split(",")[1];
+
+    if (!pdfBase64) {
+      throw new Error("Could not prepare the PDF attachment.");
+    }
+
+    const response = await fetch(
+      SUPABASE_URL + "/functions/v1/quick-worker",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": "Bearer " + sessionData.session.access_token
+        },
+        body: JSON.stringify({
+          pdfBase64: pdfBase64,
+          filename: "V-Smart-Diet-Chart-Test.pdf"
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || result.success !== true) {
+      throw new Error(result.error || "Email sending failed.");
+    }
+
+    statusBox.textContent =
+      "Test PDF email sent. Please check your verified Gmail inbox.";
+
+    alert("Test PDF email sent successfully. Check your Gmail inbox.");
+
+  } catch (error) {
+    statusBox.textContent = "Email error: " + error.message;
+    alert("Email error: " + error.message);
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "Email PDF to My Verified Test Address";
+  }
+}
+
+/* DISPLAY CHART */
 
 function showChart(parent, customer) {
   if (!customer.diet_chart) {
@@ -326,6 +617,7 @@ function showChart(parent, customer) {
   const box = makeElement("div", undefined, "chart");
 
   addText(box, "h3", chart.title || "AI Nutrition Chart Draft");
+
   addField(box, "Language", chart.language);
   addField(box, "Goal", chart.goal);
   addField(box, "Duration", chart.duration);
@@ -345,12 +637,13 @@ function showChart(parent, customer) {
     chart.meals.forEach((meal, index) => {
       renderMeal(box, meal, index);
     });
+
   } else {
     addText(box, "p", "The chart does not contain a readable meals list.");
   }
 
   addField(box, "Hydration", chart.hydration);
-  addField(box, "General notes", chart.notes);
+  addList(box, "General notes", chart.notes);
   addList(box, "Questions for customer", chart.questions);
   addList(box, "Safety warnings", chart.safety_warnings || chart.warnings);
 
@@ -364,7 +657,13 @@ function showChart(parent, customer) {
   );
 
   if (chartStatus === "approved") {
-    addText(box, "p", "This chart has been marked as approved by the admin.", "success");
+    addText(
+      box,
+      "p",
+      "This chart has been marked as approved by the admin. This status alone does not confirm clinical review.",
+      "success"
+    );
+
   } else {
     addText(
       box,
@@ -373,161 +672,78 @@ function showChart(parent, customer) {
       "warning"
     );
 
-    const approveButton = makeElement("button", "Approve Reviewed Chart", "approve");
+    const approveButton = makeElement(
+      "button",
+      "Approve Reviewed Chart",
+      "approve"
+    );
+
     approveButton.addEventListener("click", () => {
       approveChart(customer.id, approveButton);
     });
+
     box.appendChild(approveButton);
   }
-const pdfButton = makeElement("button", "Download Diet Chart PDF", "secondary");
 
-pdfButton.addEventListener("click", () => {
-  downloadDietPDF(customer, chart);
-});
+  const pdfButton = makeElement(
+    "button",
+    "Download Diet Chart PDF",
+    "secondary"
+  );
 
-box.appendChild(pdfButton);
+  pdfButton.addEventListener("click", () => {
+    downloadDietPDF(customer, chart);
+  });
+
+  box.appendChild(pdfButton);
+
+  if (chartStatus === "approved") {
+    const emailButton = makeElement(
+      "button",
+      "Email PDF to My Verified Test Address",
+      "approve"
+    );
+
+    emailButton.addEventListener("click", () => {
+      emailDietPDFToSelf(customer, chart, emailButton);
+    });
+
+    box.appendChild(emailButton);
+  }
+
   const rawDetails = makeElement("details");
-  rawDetails.appendChild(makeElement("summary", "View full chart data (technical)"));
+  rawDetails.appendChild(
+    makeElement("summary", "View full chart data (technical)")
+  );
 
   const raw = makeElement("pre", JSON.stringify(chart, null, 2));
   rawDetails.appendChild(raw);
-  box.appendChild(rawDetails);
 
+  box.appendChild(rawDetails);
   parent.appendChild(box);
 }
-function downloadDietPDF(customer, chart) {
-  try {
-    const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF();
 
-    let y = 20;
-    const margin = 15;
-    const pageHeight = 280;
+/* ADMIN DASHBOARD */
 
-    function addText(value, size = 10, bold = false) {
-      pdf.setFont("helvetica", bold ? "bold" : "normal");
-      pdf.setFontSize(size);
-
-      const lines = pdf.splitTextToSize(
-        String(value ?? ""),
-        180
-      );
-
-      if (y + lines.length * 6 > pageHeight) {
-        pdf.addPage();
-        y = 20;
-      }
-
-      pdf.text(lines, margin, y);
-      y += lines.length * 6 + 3;
-    }
-
-    addText("V SMART DIET AI", 18, true);
-    addText("NUTRITION CHART - DRAFT", 14, true);
-    addText("NOT FOR CUSTOMER USE UNTIL REVIEWED", 10, true);
-    addText("Customer: " + (customer.customer_name || "Customer"), 11, true);
-    addText("Chart: " + (chart.title || "Nutrition Plan"));
-    addText("Language: " + (chart.language || "English"));
-    y += 4;
-
-    (chart.meals || []).forEach((meal) => {
-      addText(meal.meal || "Meal", 14, true);
-
-      if (meal.suggestion) {
-        addText("Suggestion: " + meal.suggestion);
-      }
-
-      (meal.options || []).forEach((recipe, index) => {
-        addText("Recipe " + (index + 1) + ": " +
-          (recipe.food_name || recipe.name || recipe.title || "Recipe"), 12, true);
-
-        if (recipe.country_or_cuisine || recipe.cuisine) {
-          addText("Cuisine: " +
-            (recipe.country_or_cuisine || recipe.cuisine));
-        }
-
-        if (recipe.servings) addText("Servings: " + recipe.servings);
-        if (recipe.preparation_time) addText("Preparation: " + recipe.preparation_time);
-        if (recipe.cooking_time) addText("Cooking: " + recipe.cooking_time);
-
-        addText("Ingredients:", 10, true);
-        (recipe.ingredients || []).forEach((item) => {
-          addText("- " + (
-            typeof item === "string"
-              ? item
-              : (item.name || "Ingredient") + " — " + (item.quantity || "")
-          ));
-        });
-
-        addText("Instructions:", 10, true);
-        (recipe.instructions || []).forEach((step, i) => {
-          addText((i + 1) + ". " + step);
-        });
-
-        const nutrition = recipe.nutrition_per_serving ||
-          recipe.nutrition || recipe.approximate_nutrition;
-
-        if (nutrition && typeof nutrition === "object") {
-          addText("Estimated nutrition per serving:", 10, true);
-          Object.entries(nutrition).forEach(([key, value]) => {
-            addText(key.replaceAll("_", " ") + ": " + value);
-          });
-        }
-
-        ["substitutions", "allergy_warnings"].forEach((field) => {
-          if (recipe[field]?.length) {
-            addText(field.replace("_", " ").toUpperCase(), 10, true);
-            recipe[field].forEach((item) => addText("- " + item));
-          }
-        });
-
-        y += 4;
-      });
-    });
-
-    if (chart.hydration) {
-      addText("HYDRATION", 12, true);
-      addText(chart.hydration);
-    }
-
-    if (chart.notes?.length) {
-      addText("NOTES", 12, true);
-      chart.notes.forEach((note) => addText("- " + note));
-    }
-
-    if (chart.questions?.length) {
-      addText("QUESTIONS TO CLARIFY", 12, true);
-      chart.questions.forEach((question) => addText("- " + question));
-    }
-
-    addText(
-      "Important: This is an AI-generated educational draft. It is not a medical prescription. A qualified professional must review it before use.",
-      9
-    );
-
-    const safeName = (customer.customer_name || "Customer")
-      .replace(/[^a-z0-9]/gi, "-");
-
-    pdf.save("V-Smart-Diet-Chart-" + safeName + ".pdf");
-
-  } catch (error) {
-    alert("PDF error: " + error.message);
-  }
-}
 async function showDashboard(user) {
   if (!user || user.id !== adminUID) {
     loginBox.classList.remove("hidden");
     dashboard.classList.add("hidden");
-    loginMessage.textContent = "Access denied. This account is not an authorised admin.";
+
+    loginMessage.textContent =
+      "Access denied. This account is not an authorised admin.";
+
     return;
   }
 
   loginBox.classList.add("hidden");
   dashboard.classList.remove("hidden");
+
   await loadCustomers();
 }
 
 /* LOGIN */
+
 document.getElementById("loginBtn").addEventListener("click", async () => {
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
@@ -553,18 +769,26 @@ document.getElementById("loginBtn").addEventListener("click", async () => {
 });
 
 /* LOGOUT */
+
 document.getElementById("logoutBtn").addEventListener("click", async () => {
   await supabaseClient.auth.signOut();
+
   dashboard.classList.add("hidden");
   loginBox.classList.remove("hidden");
+
   customerList.replaceChildren();
   loginMessage.textContent = "You have logged out.";
 });
 
 /* REFRESH */
-document.getElementById("refreshBtn").addEventListener("click", loadCustomers);
+
+document.getElementById("refreshBtn").addEventListener(
+  "click",
+  loadCustomers
+);
 
 /* LOAD CUSTOMER SUBMISSIONS */
+
 async function loadCustomers() {
   statusBox.textContent = "Loading customer submissions...";
   customerList.replaceChildren();
@@ -573,9 +797,12 @@ async function loadCustomers() {
   const user = sessionData.session?.user;
 
   if (!user || user.id !== adminUID) {
-    statusBox.textContent = "Please log in with the authorised admin account.";
+    statusBox.textContent =
+      "Please log in with the authorised admin account.";
+
     dashboard.classList.add("hidden");
     loginBox.classList.remove("hidden");
+
     return;
   }
 
@@ -585,7 +812,9 @@ async function loadCustomers() {
     .order("created_at", { ascending: false });
 
   if (error) {
-    statusBox.textContent = "Could not load submissions: " + error.message;
+    statusBox.textContent =
+      "Could not load submissions: " + error.message;
+
     return;
   }
 
@@ -594,7 +823,8 @@ async function loadCustomers() {
     return;
   }
 
-  statusBox.textContent = "Total customer submissions: " + data.length;
+  statusBox.textContent =
+    "Total customer submissions: " + data.length;
 
   data.forEach(customer => {
     const card = makeElement("div", undefined, "customer");
@@ -603,25 +833,38 @@ async function loadCustomers() {
     addField(card, "Email", customer.email);
     addField(card, "Phone", customer.phone);
     addField(card, "Preferred language", customer.preferred_language);
-    addField(card, "Submitted", customer.created_at
-      ? new Date(customer.created_at).toLocaleString()
-      : "-");
+
+    addField(
+      card,
+      "Submitted",
+      customer.created_at
+        ? new Date(customer.created_at).toLocaleString()
+        : "-"
+    );
 
     addField(card, "Review status", customer.review_status);
     addField(card, "Chart status", customer.chart_status || "not_generated");
 
     const healthDetails = makeElement("details");
-    healthDetails.appendChild(makeElement("summary", "Customer health details"));
+    healthDetails.appendChild(
+      makeElement("summary", "Customer health details")
+    );
+
     healthDetails.appendChild(
       makeElement("pre", displayValue(customer.health_details || {}))
     );
+
     card.appendChild(healthDetails);
 
     const preferences = makeElement("details");
-    preferences.appendChild(makeElement("summary", "Diet preferences"));
+    preferences.appendChild(
+      makeElement("summary", "Diet preferences")
+    );
+
     preferences.appendChild(
       makeElement("pre", displayValue(customer.diet_preferences || {}))
     );
+
     card.appendChild(preferences);
 
     const generateButton = makeElement(
@@ -641,6 +884,7 @@ async function loadCustomers() {
 }
 
 /* GENERATE AI CHART */
+
 async function generateChart(customerId, button) {
   const confirmed = confirm(
     "Generate an AI nutrition chart draft for this customer?"
@@ -651,7 +895,8 @@ async function generateChart(customerId, button) {
   button.disabled = true;
   button.textContent = "Generating...";
 
-  statusBox.textContent = "Generating nutrition chart. Please wait.";
+  statusBox.textContent =
+    "Generating nutrition chart. Please wait.";
 
   try {
     const { data, error } = await supabaseClient.functions.invoke(
@@ -684,6 +929,7 @@ async function generateChart(customerId, button) {
 }
 
 /* ADMIN APPROVAL */
+
 async function approveChart(customerId, button) {
   const confirmed = confirm(
     "Have you personally reviewed this chart for ingredients, quantities, allergies, nutrition accuracy and customer safety? Only approve if you have completed the review."
@@ -704,29 +950,40 @@ async function approveChart(customerId, button) {
     .select("id");
 
   if (error) {
-    statusBox.textContent = "Approval failed: " + error.message;
+    statusBox.textContent =
+      "Approval failed: " + error.message;
+
     button.disabled = false;
     button.textContent = "Approve Reviewed Chart";
+
     return;
   }
 
   if (!data || data.length === 0) {
-    statusBox.textContent = "No record was updated. Check admin permissions.";
+    statusBox.textContent =
+      "No record was updated. Check admin permissions.";
+
     button.disabled = false;
     button.textContent = "Approve Reviewed Chart";
+
     return;
   }
 
-  statusBox.textContent = "Chart marked as approved. Refreshing...";
+  statusBox.textContent =
+    "Chart marked as approved. Refreshing...";
+
   await loadCustomers();
 }
 
 /* RESTORE EXISTING LOGIN SESSION */
+
 (async function restoreSession() {
   const { data, error } = await supabaseClient.auth.getSession();
 
   if (error) {
-    loginMessage.textContent = "Session error: " + error.message;
+    loginMessage.textContent =
+      "Session error: " + error.message;
+
     return;
   }
 
@@ -735,5 +992,6 @@ async function approveChart(customerId, button) {
   }
 })();
 </script>
+
 </body>
 </html>
