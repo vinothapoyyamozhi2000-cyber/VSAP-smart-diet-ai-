@@ -698,18 +698,18 @@ function showChart(parent, customer) {
   box.appendChild(pdfButton);
 
   if (chartStatus === "approved") {
-    const emailButton = makeElement(
-      "button",
-      "Email PDF to My Verified Test Address",
-      "approve"
-    );
+  const emailButton = makeElement(
+    "button",
+    "Email PDF to Customer",
+    "approve"
+  );
 
-    emailButton.addEventListener("click", () => {
-      emailDietPDFToSelf(customer, chart, emailButton);
-    });
+  emailButton.addEventListener("click", () => {
+    emailDietPDFToCustomer(customer, chart, emailButton);
+  });
 
-    box.appendChild(emailButton);
-  }
+  box.appendChild(emailButton);
+}
 
   const rawDetails = makeElement("details");
   rawDetails.appendChild(
