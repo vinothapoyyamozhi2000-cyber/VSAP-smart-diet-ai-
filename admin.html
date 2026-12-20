@@ -542,9 +542,23 @@ function downloadDietPDF(customer, chart) {
 
 /* EMAIL PDF TO VERIFIED OWNER ADDRESS FOR TESTING */
 
-async function emailDietPDFToSelf(customer, chart, button) {
+
+/* EMAIL APPROVED PDF TO CUSTOMER */
+
+async function emailDietPDFToCustomer(customer, chart, button) {
+  if (!customer || !customer.id || !customer.email) {
+    alert("Customer ID or email address is missing.");
+    return;
+  }
+
+  if (customer.chart_status !== "approved") {
+    alert("Please approve the chart before sending.");
+    return;
+  }
+
   const confirmed = confirm(
-    "Send this draft PDF to your verified Gmail test address only? It will not be sent to the customer."
+    "Send the nutrition chart PDF to " + customer.email +
+    "?\n\nThe PDF is an educational draft and requires qualified professional review."
   );
 
   if (!confirmed) return;
@@ -557,7 +571,7 @@ async function emailDietPDFToSelf(customer, chart, button) {
       await supabaseClient.auth.getSession();
 
     if (sessionError || !sessionData.session) {
-      throw new Error("Please log in again before sending.");
+      throw new Error("Admin session expired. Please log in again.");
     }
 
     const pdf = buildDietPDF(customer, chart);
@@ -565,7 +579,11 @@ async function emailDietPDFToSelf(customer, chart, button) {
     const pdfBase64 = dataUri.split(",")[1];
 
     if (!pdfBase64) {
-      throw new Error("Could not prepare the PDF attachment.");
+      throw new Error("Could not create the PDF attachment.");
+    }
+
+    if (pdfBase64.length > 8000000) {
+      throw new Error("PDF is too large to send by email.");
     }
 
     const response = await fetch(
@@ -575,33 +593,54 @@ async function emailDietPDFToSelf(customer, chart, button) {
         headers: {
           "Content-Type": "application/json",
           "apikey": SUPABASE_PUBLISHABLE_KEY,
-          "Authorization": "Bearer " + sessionData.session.access_token
+          "Authorization":
+            "Bearer " + sessionData.session.access_token
         },
         body: JSON.stringify({
+          customerId: customer.id,
           pdfBase64: pdfBase64,
-          filename: "V-Smart-Diet-Chart-Test.pdf"
+          filename: "V-Smart-Diet-Chart.pdf"
         })
       }
     );
 
-    const result = await response.json();
+    const responseText = await response.text();
+
+    let result;
+
+    try {
+      result = JSON.parse(responseText);
+    } catch {
+      throw new Error(
+        "Email server returned an unexpected response. HTTP " +
+        response.status
+      );
+    }
 
     if (!response.ok || result.success !== true) {
-      throw new Error(result.error || "Email sending failed.");
+      throw new Error(
+        result.error || "Email sending failed. HTTP " + response.status
+      );
     }
 
     statusBox.textContent =
-      "Test PDF email sent. Please check your verified Gmail inbox.";
+      "Email accepted by the email service for " + customer.email;
 
-    alert("Test PDF email sent successfully. Check your Gmail inbox.");
+    alert(
+      "Email request successful!\n\nCustomer: " +
+      customer.email +
+      "\n\nPlease check the recipient's inbox."
+    );
 
   } catch (error) {
-    statusBox.textContent = "Email error: " + error.message;
-    alert("Email error: " + error.message);
+    statusBox.textContent =
+      "Email error: " + (error.message || String(error));
+
+    alert("Email error: " + (error.message || String(error)));
 
   } finally {
     button.disabled = false;
-    button.textContent = "Email PDF to My Verified Test Address";
+    button.textContent = "Email PDF to Customer";
   }
 }
 
